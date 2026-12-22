@@ -668,6 +668,64 @@ public class SkopRunner implements Closeable {
 		return service;
 	}
 
+	/**
+	 * Run in a worker to hand GPU memory back, as oprunner's
+	 * {@code Runner.release} does: the models skop's ops keep loaded go first,
+	 * then torch's and cupy's caches. TensorFlow keeps what it took either way
+	 * -- see scikit-ops' docs/design/0019.
+	 */
+	private static final String RELEASE = "import gc\n" +
+		"try:\n" +
+		"    from skop.ops._util import release_kept_models\n" +
+		"    release_kept_models()\n" +
+		"except Exception:\n" +
+		"    pass\n" +
+		"gc.collect()\n" +
+		"try:\n" +
+		"    import torch\n" +
+		"    torch.cuda.empty_cache()\n" +
+		"except Exception:\n" +
+		"    pass\n" +
+		"try:\n" +
+		"    import cupy\n" +
+		"    cupy.get_default_memory_pool().free_all_blocks()\n" +
+		"except Exception:\n" +
+		"    pass\n" +
+		"task.outputs['released'] = True\n";
+
+	/**
+	 * Gives back GPU memory in live workers, as oprunner's
+	 * {@code Runner.release} does.
+	 * <p>
+	 * By default each worker stays up: the models its ops keep loaded are
+	 * dropped and its cache is returned, so the next call reloads a model but
+	 * does not restart Python. {@code close} shuts the workers down instead,
+	 * which is the only thing that frees a TensorFlow environment.
+	 *
+	 * @param env one environment, e.g. {@code pytorch}, or null for all.
+	 * @param close whether to shut the workers down.
+	 */
+	public void release(String env, boolean close) {
+		for (Map.Entry<String, Service> entry : services.entrySet()) {
+			String key = entry.getKey();
+			// The metadata worker holds no GPU memory, and describing ops needs it.
+			if (key.endsWith("/metadata")) continue;
+			String built = key.substring(0, key.indexOf('/'));
+			if (env != null && !built.equals(env) && !built.endsWith("--" + env)) continue;
+			// A worker that already died has nothing left to give back.
+			try {
+				if (close) {
+					services.remove(key);
+					entry.getValue().close();
+				}
+				else entry.getValue().task(RELEASE).waitFor();
+			}
+			catch (Exception exc) {
+				// Ignore: releasing is best effort, as closing is.
+			}
+		}
+	}
+
 	/** Shuts down every worker this runner started. */
 	@Override
 	public void close() {

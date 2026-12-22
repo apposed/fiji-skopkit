@@ -153,5 +153,15 @@ class Ops(Namespace):
     def __init__(self):
         Namespace.__init__(self, "")
 
+    def release(self, env=None, close=False):
+        """Gives back GPU memory: ``skop.release()`` in every worker,
+        ``skop.release("pytorch")`` in one environment's.
+
+        The models ops keep loaded are dropped, so the next call reloads one.
+        ``close=True`` shuts the workers down instead, the only thing that
+        frees TensorFlow (StarDist); the next call restarts its worker.
+        """
+        _skop().release(env, close)
+
 
 skop = Ops()

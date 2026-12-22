@@ -130,6 +130,28 @@ public class Skop extends AbstractService implements SciJavaService {
 		return new ArrayList<>(byShortName().keySet());
 	}
 
+	/** Gives back GPU memory in every worker; see {@link #release(String, boolean)}. */
+	public void release() {
+		release(null, false);
+	}
+
+	/** Gives back GPU memory in one environment's workers, e.g. {@code pytorch}. */
+	public void release(String env) {
+		release(env, false);
+	}
+
+	/**
+	 * Gives back GPU memory: the models ops keep loaded are dropped and the
+	 * workers' caches returned, or with {@code close}, the workers shut down
+	 * -- the only thing that frees TensorFlow (StarDist). The next op call
+	 * reloads its model, or with {@code close}, restarts its worker too.
+	 *
+	 * @param env one environment, e.g. {@code pytorch}, or null for all.
+	 */
+	public void release(String env, boolean close) {
+		skop.runner().release(env, close);
+	}
+
 	/**
 	 * The command for an op.
 	 *
