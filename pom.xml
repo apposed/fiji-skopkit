@@ -81,10 +81,10 @@
 		<license.excludes>**/*.json</license.excludes>
 
 		<!--
-		NB: appose-java 0.12 is what named pixi sub-environments (Environment.activate)
-		and PixiInstallMonitor need, and skop's Runner already requires the same.
+		NB: appose-java 0.13, to match the workers: scikit-ops' environments
+		get appose 0.13 from oprunner, and 0.13 refuses a 0.12 peer.
 		-->
-		<appose.version>0.12.0</appose.version>
+		<appose.version>0.13.0</appose.version>
 
 		<!--
 		NB: imglib2-appose 0.9.0 is the latest release, and it names appose
