@@ -35,8 +35,10 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import org.apposed.appose.util.Json;
@@ -45,10 +47,13 @@ import org.apposed.skop.fiji.wire.OpSpec;
 import org.apposed.skop.fiji.wire.ParamSpec;
 import org.apposed.skop.fiji.wire.Wire;
 import org.scijava.app.StatusService;
+import org.scijava.command.Command;
 import org.scijava.log.LogService;
 import org.scijava.module.ModuleService;
 import org.scijava.plugin.Parameter;
 import org.scijava.plugin.Plugin;
+import org.scijava.plugin.PluginInfo;
+import org.scijava.plugin.PluginService;
 import org.scijava.service.AbstractService;
 import org.scijava.service.SciJavaService;
 import org.scijava.service.Service;
@@ -73,8 +78,19 @@ import org.scijava.service.Service;
 @Plugin(type = Service.class)
 public class SkopService extends AbstractService implements SciJavaService {
 
+	/**
+	 * The attribute a command sets to the full name of the op it wraps, as
+	 * {@link ScikitOpsCommands}' do. That op's generic module is then hidden
+	 * from search, so the op is listed once; it stays registered, for
+	 * {@link Skop#run} and scripts.
+	 */
+	public static final String OP_ATTR = "skop.op";
+
 	@Parameter
 	private ModuleService modules;
+
+	@Parameter(required = false)
+	private PluginService plugins;
 
 	@Parameter
 	private LogService log;
@@ -256,6 +272,17 @@ public class SkopService extends AbstractService implements SciJavaService {
 
 	// -- Helper methods --
 
+	/** The ops a command already wraps, by full name; see {@link #OP_ATTR}. */
+	private Set<String> wrappedOps() {
+		Set<String> ops = new HashSet<>();
+		if (plugins == null) return ops;
+		for (PluginInfo<Command> info : plugins.getPluginsOfType(Command.class)) {
+			String op = info.get(OP_ATTR);
+			if (op != null) ops.add(op);
+		}
+		return ops;
+	}
+
 	private Description describe() throws Exception {
 		File cache = cacheFile();
 		Description cached = readCache(cache);
@@ -274,6 +301,7 @@ public class SkopService extends AbstractService implements SciJavaService {
 
 		List<OpModuleInfo> infos = new ArrayList<>(found.ops().size());
 		List<String> workflows = new ArrayList<>();
+		Set<String> wrapped = wrappedOps();
 		for (OpSpec op : found.ops()) {
 			if (op.isWorkflow()) {
 				// A workflow's body calls skop.run on the ops a caller chose,
@@ -285,7 +313,9 @@ public class SkopService extends AbstractService implements SciJavaService {
 				continue;
 			}
 			try {
-				infos.add(new OpModuleInfo(getContext(), op));
+				OpModuleInfo info = new OpModuleInfo(getContext(), op);
+				if (wrapped.contains(op.name())) info.setVisible(false);
+				infos.add(info);
 			}
 			catch (Exception exc) {
 				// One malformed op must not cost the other sixty-two their
