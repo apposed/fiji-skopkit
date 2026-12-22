@@ -307,8 +307,11 @@ public class ProgressTest {
 			synchronized (freshSeen) {
 				for (TaskEvent event : freshSeen) {
 					Task task = event.getTask();
-					if (task != null && task.getName() != null && task.getName()
-						.startsWith("Building scikit-ops environment"))
+					// Named after the environment, e.g. "Building the minimal
+					// environment"; the wording varies by collection.
+					String name = task == null ? null : task.getName();
+					if (name != null && name.startsWith("Building ") &&
+						name.endsWith(" environment"))
 					{
 						build = task;
 					}
